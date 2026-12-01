@@ -25,6 +25,8 @@ INTERFACE
 
 """
 
+from __future__ import annotations
+
 import logging
 
 from avocado.core.plugin_interfaces import Resolver

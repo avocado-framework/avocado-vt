@@ -32,6 +32,8 @@ The module is designed to work with the remote nodes, with special handling
 for remote agent deployment and management.
 """
 
+from __future__ import annotations
+
 import inspect
 import logging
 import os

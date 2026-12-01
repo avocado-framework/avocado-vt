@@ -4,7 +4,7 @@ Interfaces to the QEMU monitor.
 :copyright: 2008-2010 Red Hat Inc.
 """
 
-from __future__ import division
+from __future__ import annotations, division
 
 import array
 import json
@@ -633,7 +633,7 @@ class Monitor(object):
                 blocks[name]["not-inserted"] = 1
                 line[1] = line[1][:-14]
             for _ in line[1].strip().split(" "):
-                (prop, value) = _.split("=", 1)
+                prop, value = _.split("=", 1)
                 if value.isdigit():
                     value = int(value)
                 blocks[name][prop] = value
@@ -2534,7 +2534,7 @@ class QMPMonitor(Monitor):
         cmd="block-stream",
         correct=True,
         backing_mask_protocol=None,
-        **kwargs
+        **kwargs,
     ):
         """
         Start block-stream job;
@@ -3620,7 +3620,7 @@ class QMPMonitor(Monitor):
         fixed_iothread=None,
         writable=None,
         writethrough=None,
-        **kwargs
+        **kwargs,
     ):
         """
         Create a new block export. (since 5.2)
