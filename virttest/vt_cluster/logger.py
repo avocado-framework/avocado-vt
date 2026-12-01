@@ -26,6 +26,8 @@ The module consists of:
 - LoggerServerError: Exception class for logger-specific errors
 """
 
+from __future__ import annotations
+
 import json
 import logging
 import select

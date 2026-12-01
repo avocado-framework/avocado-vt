@@ -32,6 +32,8 @@ INTERFACE
 
 """
 
+from __future__ import annotations
+
 from virttest.utils_params import Params
 
 from .node import VMNode
