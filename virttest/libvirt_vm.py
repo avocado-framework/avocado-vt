@@ -379,14 +379,46 @@ class VM(virt_vm.BaseVM):
             LOG.error("Failed to backup xml file:\n%s", detail)
             return ""
 
+    def _guest_confirms_address(self, mac, ipaddr, timeout):
+        """
+        Ask the guest, over its serial console, whether the NIC with the
+        given MAC address owns the given IPv4 address.
+
+        A single login attempt is made, bounded by ``timeout``. The commands
+        run in the guest afterwards use the session defaults, so a guest that
+        hangs after the login can take longer than ``timeout``. Any failure
+        or timeout returns False. Nothing is cached.
+
+        :param mac: Lower case MAC address of the NIC.
+        :param ipaddr: IPv4 address found in the host ARP table.
+        :param timeout: Timeout of the serial login attempt.
+        :return: True only if the guest reports ``ipaddr`` for ``mac``.
+        """
+        try:
+            serial_session = self.serial_login(timeout)
+            try:
+                addr_map = utils_net.get_guest_address_map(serial_session)
+            finally:
+                serial_session.close()
+        except Exception as err:
+            LOG.warning("Could not confirm %s with the guest: %s", ipaddr, err)
+            return False
+        if addr_map.get(mac) != ipaddr:
+            LOG.warning(
+                "Guest reports %s for MAC %s, not %s", addr_map.get(mac), mac, ipaddr
+            )
+            return False
+        return True
+
     def _get_address(self, index=0, ip_version="ipv4", session=None, timeout=60.0):
         """
         Return the IP address of a NIC or guest (in host space).
 
         Overrides :meth:`virt_vm.BaseVM._get_address`: when the ip-sniffer
         has not filled ``address_cache`` yet (notably on pseries/ppc64le),
-        look the NIC's MAC up in the host ARP table, store the IP in the
-        cache and let the base implementation verify and return it.
+        look the NIC's MAC up in the host ARP table, let the base
+        implementation verify the IP and confirm it with the guest over the
+        serial console before returning it.
 
         :param index: Name or index of the NIC whose address is requested.
         :param ip_version: ``'ipv4'`` or ``'ipv6'``.
@@ -397,8 +429,9 @@ class VM(virt_vm.BaseVM):
         :raise VMMACAddressMissingError: If no MAC address is defined for
                 the requested NIC.
         :raise VMIPAddressMissingError: If neither the cache nor the ARP
-                table has an IP for the NIC's MAC address, or if reading
-                or verifying the ARP table through ``session`` timed out.
+                table has an IP for the NIC's MAC address, if the ARP
+                fallback times out or encounters an I/O error, or if the
+                guest does not confirm the ARP address over serial.
         :raise VMAddressVerificationError: If the MAC-IP address mapping
                 cannot be verified.
         """
@@ -413,33 +446,45 @@ class VM(virt_vm.BaseVM):
             # Same as utils_net.verify_ip_address_ownership(): use safe mode
             # when reading the ARP table through a remote session.
             arp_args = {"safe": True} if session else {}
+            nic = self.virtnet[index]
+            if nic.nettype == "bridge":
+                arp_args["device"] = nic.get("netdst")
             try:
                 ipaddr = utils_net.parse_arp(
                     session=session, timeout=timeout, **arp_args
                 ).get(mac)
-            except aexpect.ShellTimeoutError as err:
+            except (aexpect.ShellTimeoutError, OSError) as err:
                 # Keep it retryable: wait_for_get_address() only retries on
                 # the VM address exceptions.
-                LOG.debug("Timed out reading the ARP table: %s", err)
+                LOG.debug("Could not read the ARP table: %s", err)
                 raise missing
             if not ipaddr:
                 raise
             LOG.debug("Found IP %s for MAC %s in the ARP table", ipaddr, mac)
-            self.address_cache[mac] = ipaddr
 
         try:
-            return super(VM, self)._get_address(index, ip_version, session, timeout)
-        except virt_vm.VMAddressVerificationError:
-            # Do not leave an unverified address in the cache, otherwise every
-            # retry would fail verification without consulting ARP again.
-            self.address_cache.drop(mac)
-            raise
-        except aexpect.ShellTimeoutError as err:
-            # Same as above for the verification read: drop only the entry
-            # added by this attempt and keep the failure retryable.
-            LOG.debug("Timed out verifying the ARP entry: %s", err)
-            self.address_cache.drop(mac)
+            # The base implementation tells whether it verified the ARP
+            # candidate or a cached lease: the cache cannot, as a lease that
+            # failed verification (macvtap/SR-IOV) is dropped from it.
+            address, from_arp = self._lookup_nic_address(
+                nic, mac, ip_version, session, timeout, ipaddr
+            )
+            # Only the ARP candidate needs the guest's word: a lease from the
+            # sniffer (also one published while the ARP table was read) was
+            # already handled by the base implementation.
+            if from_arp and self.address_cache.get(mac) != address:
+                confirmed = self._guest_confirms_address(mac, ipaddr, timeout)
+                # A lease published while the guest was asked takes
+                # precedence, as it does in the base implementation.
+                lease = self.address_cache.get(mac)
+                if lease and lease != address:
+                    return self._get_nic_address(nic, mac, ip_version, session, timeout)
+                if not confirmed and not lease:
+                    raise missing_error
+        except (aexpect.ShellTimeoutError, OSError) as err:
+            LOG.debug("Could not verify the ARP entry: %s", err)
             raise missing_error
+        return address
 
     def clone(
         self,
