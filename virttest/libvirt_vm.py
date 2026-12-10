@@ -385,8 +385,8 @@ class VM(virt_vm.BaseVM):
 
         Overrides :meth:`virt_vm.BaseVM._get_address`: when the ip-sniffer
         has not filled ``address_cache`` yet (notably on pseries/ppc64le),
-        look the NIC's MAC up in the host ARP table, store the IP in the
-        cache and let the base implementation verify and return it.
+        look the NIC's MAC up in the host ARP table and let the base
+        implementation verify the IP before caching it.
 
         :param index: Name or index of the NIC whose address is requested.
         :param ip_version: ``'ipv4'`` or ``'ipv6'``.
@@ -397,8 +397,8 @@ class VM(virt_vm.BaseVM):
         :raise VMMACAddressMissingError: If no MAC address is defined for
                 the requested NIC.
         :raise VMIPAddressMissingError: If neither the cache nor the ARP
-                table has an IP for the NIC's MAC address, or if reading
-                or verifying the ARP table through ``session`` timed out.
+                table has an IP for the NIC's MAC address, or if the ARP
+                fallback times out or encounters an I/O error.
         :raise VMAddressVerificationError: If the MAC-IP address mapping
                 cannot be verified.
         """
@@ -413,32 +413,26 @@ class VM(virt_vm.BaseVM):
             # Same as utils_net.verify_ip_address_ownership(): use safe mode
             # when reading the ARP table through a remote session.
             arp_args = {"safe": True} if session else {}
+            nic = self.virtnet[index]
+            if nic.nettype == "bridge":
+                arp_args["device"] = nic.get("netdst")
             try:
                 ipaddr = utils_net.parse_arp(
                     session=session, timeout=timeout, **arp_args
                 ).get(mac)
-            except aexpect.ShellTimeoutError as err:
+            except (aexpect.ShellTimeoutError, OSError) as err:
                 # Keep it retryable: wait_for_get_address() only retries on
                 # the VM address exceptions.
-                LOG.debug("Timed out reading the ARP table: %s", err)
+                LOG.debug("Could not read the ARP table: %s", err)
                 raise missing
             if not ipaddr:
                 raise
             LOG.debug("Found IP %s for MAC %s in the ARP table", ipaddr, mac)
-            self.address_cache[mac] = ipaddr
 
         try:
-            return super(VM, self)._get_address(index, ip_version, session, timeout)
-        except virt_vm.VMAddressVerificationError:
-            # Do not leave an unverified address in the cache, otherwise every
-            # retry would fail verification without consulting ARP again.
-            self.address_cache.drop(mac)
-            raise
-        except aexpect.ShellTimeoutError as err:
-            # Same as above for the verification read: drop only the entry
-            # added by this attempt and keep the failure retryable.
-            LOG.debug("Timed out verifying the ARP entry: %s", err)
-            self.address_cache.drop(mac)
+            return self._get_nic_address(nic, mac, ip_version, session, timeout, ipaddr)
+        except (aexpect.ShellTimeoutError, OSError) as err:
+            LOG.debug("Could not verify the ARP entry: %s", err)
             raise missing_error
 
     def clone(

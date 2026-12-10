@@ -83,13 +83,24 @@ class AddrCache(object):
         """
         return self.__getitem__(hwaddr)
 
-    def drop(self, hwaddr):
+    def setdefault(self, hwaddr, ipaddr):
+        """Return the cached IP, filling a missing address under the cache lock."""
+        with self._lock:
+            if not self[hwaddr]:
+                self[hwaddr] = ipaddr
+            return self[hwaddr]
+
+    def drop(self, hwaddr, expected_ip=None):
         """
         Drop the cache of the given hardware address.
 
         :param hwaddr: Hardware address.
+        :param expected_ip: If given, drop only if the current mapping
+                        still holds this IP
         """
-        return self.__delitem__(hwaddr)
+        with self._lock:
+            if expected_ip is None or self[hwaddr] == expected_ip:
+                return self.__delitem__(hwaddr)
 
     def update(self, cache):
         """

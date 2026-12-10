@@ -3431,12 +3431,13 @@ class VirtNet(DbNet, ParamsNet):
         return self[nic_index_or_name].ifname
 
 
-def parse_arp(session=None, timeout=60.0, **dargs):
+def parse_arp(session=None, timeout=60.0, device=None, **dargs):
     """
     Read /proc/net/arp, return a mapping of MAC to IP
 
     :param session: ShellSession object of remote host
     :param timeout: Timeout for commands executed
+    :param device: Limit entries to this host interface, if given
     :param dargs: extra options for session/process commands
     :return: dict mapping MAC to IP
     """
@@ -3472,12 +3473,15 @@ def parse_arp(session=None, timeout=60.0, **dargs):
         if flag == "0x0":
             continue
 
-        ret[mac] = ip
+        if not device or parsed_elements[-1] == device:
+            ret[mac] = ip
 
     return ret
 
 
-def verify_ip_address_ownership(ip, macs, timeout=60.0, devs=None, session=None):
+def verify_ip_address_ownership(
+    ip, macs, timeout=60.0, devs=None, session=None, bridge=None, force_arping=False
+):
     """
     Make sure a given IP address belongs to one of the given
     MAC addresses.
@@ -3489,6 +3493,8 @@ def verify_ip_address_ownership(ip, macs, timeout=60.0, devs=None, session=None)
                  then use route table to get a name for possible
                  network interfaces.
     :param session: ShellSession object of remote host
+    :param bridge: Limit IPv4 ARP-table matches to this bridge, if given
+    :param force_arping: Require a matching arping reply for IPv4.
     :return: True if ip is assigned to a MAC address in macs.
     """
 
@@ -3496,13 +3502,13 @@ def verify_ip_address_ownership(ip, macs, timeout=60.0, devs=None, session=None)
         func = process.getoutput
         if session:
             func = session.cmd_output
+        if not force_arping:
+            ip_map = parse_arp(session=session, timeout=timeout, device=bridge, **dargs)
+            if any(ip_map.get(mac) == ip for mac in macs):
+                return True
+        
         # Compile a regex that matches the given IP address and any of the
         # given MAC addresses from arping output
-        ip_map = parse_arp(session=session, timeout=timeout, **dargs)
-        for mac in macs:
-            if ip_map.get(mac) == ip:
-                return True
-
         mac_regex = "|".join("(%s)" % mac for mac in macs)
         regex = re.compile(r"\b%s\b.*\b(%s)\b" % (ip, mac_regex), re.I)
         arping_bin = utils_path.find_command("arping")
