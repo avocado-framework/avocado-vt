@@ -36,6 +36,7 @@ ARP_WITH_MAC = ARP_HEADER + "%s    0x1         0x2         %s     *        virbr
     MAC,
 )
 ARP_WITHOUT_MAC = ARP_HEADER
+ARP_REPLY = "Unicast reply from %s [%s]" % (IP, MAC)
 
 
 class FakeSession(object):
@@ -44,15 +45,20 @@ class FakeSession(object):
 
     ``arp_outputs`` is consumed one item per ``cat /proc/net/arp``; the last
     item is repeated. An item that is an Exception instance is raised.
-    Any other command returns an empty string.
+    Set arping_reply to simulate a successful probe.
     """
 
-    def __init__(self, arp_outputs):
+    def __init__(self, arp_outputs, arping_reply=""):
+        self.arping_reply = arping_reply
         self.arp_outputs = list(arp_outputs)
         self.calls = []
 
     def cmd_output(self, cmd, timeout=None, **kwargs):
         self.calls.append((cmd, timeout, kwargs))
+        if cmd == "which arping":
+            return "arping"
+        if cmd.startswith("arping -f "):
+            return self.arping_reply
         if "cat /proc/net/arp" not in cmd:
             return ""
         item = (
@@ -135,21 +141,21 @@ class LibvirtVMGetAddressTest(unittest.TestCase):
         self.assertEqual(len(session.arp_calls()), 1)
 
     def test_remote_cache_miss_forwards_session_and_timeout(self):
-        session = FakeSession([ARP_WITH_MAC])
+        session = FakeSession([ARP_WITH_MAC], ARP_REPLY)
         self.assertEqual(self.vm._get_address(session=session, timeout=7.0), IP)
-        self.assertEqual(self.vm.address_cache[MAC], IP)
+        self.assertIsNone(self.vm.address_cache[MAC])
         arp_calls = session.arp_calls()
-        # one read for the fallback, one for the base ownership verification
-        self.assertEqual(len(arp_calls), 2)
+        self.assertEqual(len(arp_calls), 1)
         for _, timeout, kwargs in arp_calls:
             self.assertEqual(timeout, 7.0)
             self.assertTrue(kwargs.get("safe"))
 
     def test_local_cache_miss_found_in_arp(self):
+        utils_net.process.getoutput.side_effect = ["", ARP_REPLY]
         arp = mock.mock_open(read_data=ARP_WITH_MAC)
         with mock.patch("virttest.utils_net.open", arp, create=True):
             self.assertEqual(self.vm._get_address(), IP)
-        self.assertEqual(self.vm.address_cache[MAC], IP)
+        self.assertIsNone(self.vm.address_cache[MAC])
         arp.assert_called_with("/proc/net/arp", "r")
 
     def test_mac_not_in_arp_keeps_missing_error(self):
@@ -169,9 +175,9 @@ class LibvirtVMGetAddressTest(unittest.TestCase):
         self.assertIsNone(self.vm.address_cache[MAC])
 
     def test_verification_failure_drops_cache_entry(self):
-        # The entry is visible for the fallback but gone when the base class
-        # verifies the address (e.g. unstable ARP entry early in guest boot).
-        session = FakeSession([ARP_WITH_MAC, ARP_WITHOUT_MAC])
+        # Even on macvtap, a persistent ARP entry alone is insufficient.
+        self.vm.virtnet[0].nettype = "macvtap"
+        session = FakeSession([ARP_WITH_MAC])
         with self.assertRaises(virt_vm.VMAddressVerificationError):
             self.vm._get_address(session=session, timeout=0.5)
         self.assertIsNone(self.vm.address_cache[MAC])
@@ -192,15 +198,35 @@ class LibvirtVMGetAddressTest(unittest.TestCase):
         self.assertIsNone(self.vm.address_cache[MAC])
 
     def test_remote_verification_timeout_becomes_missing_error(self):
-        # The fallback read works, the verification read times out.
-        session = FakeSession([ARP_WITH_MAC, self._timeout_error()])
+        session = mock.Mock()
+        session.cmd_output.side_effect = [ARP_WITH_MAC, self._timeout_error()]
         with self.assertRaises(virt_vm.VMIPAddressMissingError):
             self.vm._get_address(session=session, timeout=5)
         # The unverified entry added by this attempt must not stay cached.
         self.assertIsNone(self.vm.address_cache[MAC])
 
+    def test_invalid_arp_output_is_retryable(self):
+        with self.assertRaises(virt_vm.VMIPAddressMissingError):
+            self.vm.get_address(session=FakeSession(["malformed"]))
+
+    def test_verification_timeout_preserves_new_lease(self):
+        self._check_lease_after_timeout("192.0.2.20")
+
+    def test_verification_timeout_preserves_matching_lease(self):
+        self._check_lease_after_timeout(IP)
+
+    def _check_lease_after_timeout(self, new_ip):
+        def timeout(*args, **kwargs):
+            self.vm.address_cache[MAC] = new_ip
+            raise self._timeout_error()
+
+        with mock.patch.object(utils_net, "verify_ip_address_ownership", timeout):
+            with self.assertRaises(virt_vm.VMIPAddressMissingError):
+                self.vm.get_address(session=FakeSession([ARP_WITH_MAC]))
+        self.assertEqual(self.vm.address_cache[MAC], new_ip)
+
     def test_remote_arp_timeout_is_retried(self):
-        session = FakeSession([self._timeout_error(), ARP_WITH_MAC])
+        session = FakeSession([self._timeout_error(), ARP_WITH_MAC], ARP_REPLY)
 
         def get_address(index=0, ip_version="ipv4"):
             return self.vm._get_address(index, ip_version, session=session, timeout=5)
@@ -210,6 +236,112 @@ class LibvirtVMGetAddressTest(unittest.TestCase):
         self.assertEqual(ipaddr, IP)
         # first read timed out; the retry read the table and verified it
         self.assertGreaterEqual(len(session.arp_calls()), 2)
+
+    def _lookup_with_lease_during_verification(self, newer_ip, results):
+        """
+        Run a lookup where the sniffer stores ``newer_ip`` while the first
+        (ARP) candidate is being verified. ``results`` holds one verification
+        result per call. Return the checked addresses and the lookup result.
+        """
+        checked = []
+
+        def verify(ip_addr, *args, **kwargs):
+            checked.append(ip_addr)
+            if len(checked) == 1:
+                self.vm.address_cache[MAC] = newer_ip
+            return results[len(checked) - 1]
+
+        with mock.patch.object(utils_net, "verify_ip_address_ownership", verify):
+            session = FakeSession([ARP_WITH_MAC])
+            try:
+                return checked, self.vm._get_address(session=session, timeout=5)
+            except virt_vm.VMAddressVerificationError:
+                return checked, None
+
+    def test_newer_lease_during_verification_is_revalidated(self):
+        newer_ip = "192.0.2.30"
+        checked, ipaddr = self._lookup_with_lease_during_verification(
+            newer_ip, [True, True]
+        )
+        self.assertEqual(checked, [IP, newer_ip])
+        self.assertEqual(ipaddr, newer_ip)
+
+    def test_same_lease_during_verification_is_not_rechecked(self):
+        checked, ipaddr = self._lookup_with_lease_during_verification(IP, [True])
+        self.assertEqual(checked, [IP])
+        self.assertEqual(ipaddr, IP)
+
+    def test_newer_lease_failing_verification_raises(self):
+        newer_ip = "192.0.2.30"
+        checked, ipaddr = self._lookup_with_lease_during_verification(
+            newer_ip, [True, False]
+        )
+        self.assertEqual(checked, [IP, newer_ip])
+        self.assertIsNone(ipaddr)
+
+    def test_guest_ip_change_is_followed_on_next_lookup(self):
+        new_ip = "192.0.2.20"
+        arp_new_ip = (
+            ARP_HEADER
+            + "%s    0x1         0x2         %s     *        virbr0\n"
+            % (
+                new_ip,
+                MAC,
+            )
+        )
+        session = FakeSession([ARP_WITH_MAC, arp_new_ip])
+        with mock.patch.object(
+            utils_net, "verify_ip_address_ownership", return_value=True
+        ):
+            self.assertEqual(self.vm._get_address(session=session, timeout=5), IP)
+            # The first address was not cached, so the guest's new IP is used.
+            self.assertEqual(self.vm._get_address(session=session, timeout=5), new_ip)
+
+    def test_setdefault_keeps_existing_value(self):
+        self.vm.address_cache[MAC] = IP
+        result = self.vm.address_cache.setdefault(MAC, "192.0.2.99")
+        self.assertEqual(result, IP)
+        self.assertEqual(self.vm.address_cache[MAC], IP)
+
+    def test_setdefault_fills_missing_entry(self):
+        result = self.vm.address_cache.setdefault(MAC, IP)
+        self.assertEqual(result, IP)
+        self.assertEqual(self.vm.address_cache[MAC], IP)
+
+    def test_drop_with_wrong_expected_ip_is_noop(self):
+        self.vm.address_cache[MAC] = "192.0.2.20"
+        self.vm.address_cache.drop(MAC, "192.0.2.10")
+        self.assertEqual(self.vm.address_cache[MAC], "192.0.2.20")
+
+    def test_drop_with_correct_expected_ip_removes_entry(self):
+        self.vm.address_cache[MAC] = IP
+        self.vm.address_cache.drop(MAC, IP)
+        self.assertIsNone(self.vm.address_cache[MAC])
+
+    def test_sniffer_lease_during_arp_read_is_not_overwritten(self):
+        newer_ip = "192.0.2.30"
+        original_parse_arp = utils_net.parse_arp
+
+        def parse_arp_with_race(*args, **kwargs):
+            self.vm.address_cache[MAC] = newer_ip
+            return original_parse_arp(*args, **kwargs)
+
+        session = FakeSession([ARP_WITH_MAC])
+        with mock.patch.object(utils_net, "parse_arp", side_effect=parse_arp_with_race):
+            with self.assertRaises(virt_vm.VMAddressVerificationError):
+                self.vm._get_address(session=session, timeout=5)
+        # setdefault must not have overwritten the sniffer's newer_ip with IP
+        self.assertEqual(self.vm.address_cache[MAC], newer_ip)
+
+    def test_bridge_device_filters_arp_entries(self):
+        arp_wrong_bridge = (
+            ARP_HEADER
+            + "%s    0x1         0x2         %s     *        virbr1\n" % (IP, MAC)
+        )
+        session = FakeSession([arp_wrong_bridge])
+        with self.assertRaises(virt_vm.VMIPAddressMissingError):
+            self.vm._get_address(session=session, timeout=5)
+        self.assertIsNone(self.vm.address_cache[MAC])
 
 
 if __name__ == "__main__":
