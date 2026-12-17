@@ -513,6 +513,12 @@ class TestNode(Runnable):
             if not node.is_flat() and worker.id not in node.params["name"]:
                 continue
             if worker.id not in self._dropped_cleanup_nodes.get_workers(node):
+                logging.debug(
+                    "Cleanup of %s on %s is waiting for dependent %s",
+                    self,
+                    worker.id,
+                    node,
+                )
                 return False
         return True
 
