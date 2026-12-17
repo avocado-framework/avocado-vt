@@ -1044,9 +1044,11 @@ def preprocess(test, params, env):
         params["vms"] = " ".join(vms)
 
     _setup_manager.initialize(test, params, env)
-    # Keep ProcessVMOff registered first. That way VM Off hooks will be first
-    # and last running during pre/postprocess. That way vms will be actually
-    # off to ensure data is written to disk.
+    # Restoring the environment can start tail threads before any setup runs.
+    # Register their cleanup even if the first VM hook aborts.
+    _setup_manager.register(KillTailThreads)
+    # Run VM-off hooks before other VM setup and after VM teardown so that
+    # disk writes have completed.
     _setup_manager.register(ProcessVMOff)
     _setup_manager.register(ResetGCov)
     _setup_manager.register(VerifyHostDMesg)
@@ -1059,7 +1061,6 @@ def preprocess(test, params, env):
     _setup_manager.register(BridgeConfig)
     _setup_manager.register(StorageConfig)
     _setup_manager.register(FirewalldService)
-    _setup_manager.register(KillTailThreads)
     _setup_manager.register(IPSniffer)
     _setup_manager.register(MigrationEnvSetup)
     _setup_manager.register(UnrequestedVMHandler)
