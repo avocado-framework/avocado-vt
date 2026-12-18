@@ -32,7 +32,7 @@ def gen_ipv4_addr(network_num="10.0.0.0", network_prefix="24", exclude_ips=[]):
     :return: The ip address.
     :rtype: String
     """
-    ip_regex = "^\d+.\d+.\d+.\d+$"
+    ip_regex = r"^\d+.\d+.\d+.\d+$"
     exclude_ips = set(exclude_ips)
     if not re.match(ip_regex, network_num):
         network_num = "10.0.0.0"

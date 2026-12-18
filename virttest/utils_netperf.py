@@ -59,7 +59,7 @@ class NetperfPackage(remote_old.Remote_Package):
         port="22",
         username="root",
         password="123456",
-        prompt="^root@.*[\#\$]\s*$|",
+        prompt=r"^root@.*[\#\$]\s*$|",
         linesep="\n",
         status_test_command="echo $?",
     ):
@@ -167,7 +167,7 @@ class NetperfPackage(remote_old.Remote_Package):
         """
         try:
             max_cpus_fp, res_cpus = self.session.cmd_output(
-                'grep -orP "^#define *MAXCPUS *\K[0-9]+" %s' % self.netperf_dir
+                r'grep -orP "^#define *MAXCPUS *\K[0-9]+" %s' % self.netperf_dir
             ).split(":", maxsplit=1)
             max_cpus = int(res_cpus)
         except aexpect.ShellError as err:
@@ -193,7 +193,7 @@ class NetperfPackage(remote_old.Remote_Package):
         # Obtain host/guest/vm/target netperf running system's number of CPUs
         try:
             n_cpus = int(
-                self.session.cmd_output('lscpu | grep -oP "^CPU\(s\)\: *\K[0-9]+"')
+                self.session.cmd_output(r'lscpu | grep -oP "^CPU\(s\)\: *\K[0-9]+"')
             )
             LOG.debug("Found %d cpus in the system running netperf" % n_cpus)
         except aexpect.ShellError as err:
@@ -209,7 +209,7 @@ class NetperfPackage(remote_old.Remote_Package):
             LOG.debug("Bypassing netperf's MAXCPUS value modification")
             return
         LOG.info("Increasing netperf's MAXCPUS to %d" % n_cpus)
-        sed_cmd = 'sed -i "s/^\(#define *MAXCPUS *\)[0-9]* /\\1%d/g" %s' % (
+        sed_cmd = r'sed -i "s/^\(#define *MAXCPUS *\)[0-9]* /\1%d/g" %s' % (
             n_cpus,
             max_cpus_file_path,
         )
@@ -300,7 +300,7 @@ class Netperf(object):
         port="22",
         username="root",
         password="redhat",
-        prompt="^root@.*[\#\$]\s*$|",
+        prompt=r"^root@.*[\#\$]\s*$|",
         linesep="\n",
         status_test_command="echo $?",
         compile_option="--enable-demo=yes",
@@ -399,7 +399,7 @@ class NetperfServer(Netperf):
         port="22",
         username="root",
         password="redhat",
-        prompt="^root@.*[\#\$]\s*$|",
+        prompt=r"^root@.*[\#\$]\s*$|",
         linesep="\n",
         status_test_command="echo $?",
         compile_option="--enable-demo=yes",
@@ -485,7 +485,7 @@ class NetperfClient(Netperf):
         port="22",
         username="root",
         password="redhat",
-        prompt="^root@.*[\#\$]\s*$|",
+        prompt=r"^root@.*[\#\$]\s*$|",
         linesep="\n",
         status_test_command="echo $?",
         compile_option="",

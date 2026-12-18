@@ -49,7 +49,7 @@ class Runner(object):
         _, o = getstatusoutput("pstree -p %s" % fd["pid"])
         try:
             tmp = cmd.split()[0]
-            pid = re.findall("%s.(\d+)" % tmp, o)[0]
+            pid = re.findall(r"%s.(\d+)" % tmp, o)[0]
         except IndexError:
             return (0, "")
         s, o = getstatusoutput("kill -9 %s" % pid)

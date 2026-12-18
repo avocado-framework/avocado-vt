@@ -37,7 +37,7 @@ class RequestHandler(socketserver.BaseRequestHandler):
     A request handler that relays all received messages as DEBUG
     """
 
-    RECORD_RE = re.compile("\<(\d+)\>(.*)")
+    RECORD_RE = re.compile(r"\<(\d+)\>(.*)")
 
     (
         LOG_EMERG,
