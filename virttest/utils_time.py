@@ -19,7 +19,9 @@ def get_host_timezone():
     Get host's timezone
     """
     timezone_cmd = 'timedatectl | %s "Time zone"' % grep_binary
-    timezone_pattern = "^(?:\s+Time zone:\s)(\w+\/\S+|UTC)(?:\s\(\S+,\s)([+|-]\d{4})\)$"
+    timezone_pattern = (
+        r"^(?:\s+Time zone:\s)(\w+\/\S+|UTC)(?:\s\(\S+,\s)([+|-]\d{4})\)$"
+    )
     error_context.context("Get host's timezone", LOG.info)
     host_timezone = process.run(timezone_cmd, timeout=240, shell=True).stdout_text
     try:
@@ -41,7 +43,7 @@ def verify_timezone_linux(session):
     """
     error_context.context("Verify guest's timezone", LOG.info)
     timezone_cmd = 'timedatectl | %s "Time zone"' % grep_binary
-    timezone_pattern = "(?:\s+Time zone:\s)(\w+\/\S+|UTC)(?:\s\(\S+,\s)([+|-]\d{4})\)"
+    timezone_pattern = r"(?:\s+Time zone:\s)(\w+\/\S+|UTC)(?:\s\(\S+,\s)([+|-]\d{4})\)"
     guest_timezone = session.cmd_output_safe(timezone_cmd, timeout=240)
     try:
         guest_timezone_set = re.search(timezone_pattern, guest_timezone).groups()
@@ -83,7 +85,7 @@ def verify_timezone_win(session):
         timezone_list_cmd = "tzutil /l"
         timezone_list = session.cmd_output_safe(timezone_list_cmd)
 
-        match_pattern = "(?:\(UTC([+|-]\d{2}:\d{2})?)(?:.*\n)(\w+.*(?:\s\w+)*)"
+        match_pattern = r"(?:\(UTC([+|-]\d{2}:\d{2})?)(?:.*\n)(\w+.*(?:\s\w+)*)"
         timezone_sets = []
         for para in re.split("(?:\r?\n){2,}", timezone_list.strip()):
             result = re.match(match_pattern, para, re.M)

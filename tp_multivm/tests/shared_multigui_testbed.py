@@ -242,7 +242,7 @@ class StressTestCustom(QtCore.QThread):
         # to simplify the example stress test
         n = 500
         for i in range(n):
-            log.info(f"Attempt {i}\{n}")
+            log.info(rf"Attempt {i}\{n}")
             os.start_menu_option()
             os.press_keys(os.ESC)
             if self.gui.interrupted:
