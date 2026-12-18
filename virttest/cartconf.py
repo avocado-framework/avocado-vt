@@ -3,6 +3,10 @@
 import logging
 from importlib.metadata import PackageNotFoundError, version
 
+# The shared Pylint hook does not install packaging.
+# pylint: disable-next=import-error,no-name-in-module
+from packaging.version import InvalidVersion
+
 from .utils_version import VersionInterval
 
 __all__ = ["IS_VARIANTER", "Parser", "ParserError"]
@@ -28,7 +32,14 @@ def _check_version():
         return
 
     supported = VersionInterval(f"[{_MIN_VERSION or ''},{_MAX_VERSION or ''}]")
-    if installed not in supported:
+    try:
+        is_supported = installed in supported
+    except (InvalidVersion, TypeError) as error:
+        raise ImportError(
+            f"CartConf {','.join(required)} required, "
+            f"found unparseable version {installed!r}"
+        ) from error
+    if not is_supported:
         raise ImportError(f"CartConf {','.join(required)} required, found {installed}")
 
 
