@@ -101,7 +101,7 @@ class Builder(object):
             self.build_dir, build_dir_prefix, make_flags
         )
         self.linesep = def_helper(shell_linesep, "shell_linesep", "\n")
-        self.prompt = def_helper(shell_prompt, "shell_prompt", "^\[.*\][\#\$]\s*)$")
+        self.prompt = def_helper(shell_prompt, "shell_prompt", r"^\[.*\][\#\$]\s*$")
 
         self.session = remote.remote_login(
             self.client,
