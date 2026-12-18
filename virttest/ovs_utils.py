@@ -129,7 +129,7 @@ class Machine(object):
         """
         ret = dict()
         vlans = self.cmd("cat /proc/net/vlan/config")
-        v = re.findall("^(\S+)\s*\|\s*(\S+)\s*\|\s*(\S+)\s*$", vlans, re.MULTILINE)
+        v = re.findall(r"^(\S+)\s*\|\s*(\S+)\s*\|\s*(\S+)\s*$", vlans, re.MULTILINE)
         for vl_ifname, vl_id, ifname in v:
             if ifname in ret:
                 ret[ifname][int(vl_id)] = vl_ifname

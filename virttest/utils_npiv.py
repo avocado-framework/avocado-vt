@@ -298,7 +298,7 @@ def find_scsi_luns(scsi_host):
     tmp_list = []
     scsi_number = scsi_host.replace("scsi_host", "")
     cmd = (
-        "multipath -ll | grep '\- %s:' | grep 'ready running' |\
+        "multipath -ll | grep '\\- %s:' | grep 'ready running' |\
            awk '{FS=\" \"}{for (f=1; f<=NF; f+=1) {if ($f ~ /%s:/)\
            {print $f}}}'"
         % (scsi_number, scsi_number)

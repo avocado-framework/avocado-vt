@@ -110,7 +110,7 @@ class VirtadminSession(aexpect.ShellSession):
 
     # No way to get virtadmin sub-command "exit" status
     # Check output against list of known error-status strings
-    ERROR_REGEX_LIST = ["error:\s*.+$", ".*failed.*"]
+    ERROR_REGEX_LIST = [r"error:\s*.+$", ".*failed.*"]
 
     def __init__(
         self,

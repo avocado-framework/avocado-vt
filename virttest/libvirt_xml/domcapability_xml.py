@@ -89,8 +89,7 @@ class DomCapabilityXML(base.LibvirtXMLBase):
         except AttributeError as elem_attr:
             LOG.warning("Failed to find attribute %s" % elem_attr)
             feature_list = []
-        finally:
-            return feature_list
+        return feature_list
 
     def get_hostmodel_name(self):
         """

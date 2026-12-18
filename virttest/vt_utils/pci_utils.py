@@ -66,7 +66,7 @@ def get_interface_from_pci_id(pci_id, nic_regex=""):
     :rtype: String
     """
     if not nic_regex:
-        nic_regex = "\w+(?=: flags)|\w+(?=\s*Link)"
+        nic_regex = r"\w+(?=: flags)|\w+(?=\s*Link)"
     cmd = "ifconfig -a"
     cmd_obj = process.run(cmd, shell=True)
     status, output = cmd_obj.exit_status, cmd_obj.stdout_text.strip()

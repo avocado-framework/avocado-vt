@@ -628,7 +628,7 @@ class RedHatBuildDeps(RPMBuildDeps):
     """
 
     PKGS = ["gcc", "make"]
-    REDHAT_RELEASE_RE = re.compile(".*\srelease\s(\d)\.(\d)\s.*")
+    REDHAT_RELEASE_RE = re.compile(r".*\srelease\s(\d)\.(\d)\s.*")
 
     def __init__(self):
         """
@@ -1410,7 +1410,7 @@ class Grubby(object):
             self.log.warning("Could not run grubby to fetch its version")
             return None
 
-        match = re.match("(grubby version)?(\s)?(\d+)\.(\d+)(.*)", output)
+        match = re.match(r"(grubby version)?(\s)?(\d+)\.(\d+)(.*)", output)
         if match:
             groups = match.groups()
             return (int(groups[2]), int(groups[3]))
@@ -1692,7 +1692,7 @@ class Grubby(object):
         Caveat: this assumes the default set is of type "saved", and not a
         numeric value.
         """
-        default_index_re = re.compile('\s*set\s+default\s*=\s*"+(\d+)"+')
+        default_index_re = re.compile(r'\s*set\s+default\s*=\s*"+(\d+)"+')
 
         grub_reboot_names = ["grub-reboot", "grub2-reboot"]
         grub_reboot_exec = None
