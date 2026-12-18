@@ -69,7 +69,7 @@ class DomCapabilityXML(base.LibvirtXMLBase):
         </mode>
 
         :param cpu_mode_name: cpu mode name, must be 'host-model' since libvirt3.9
-        :param ignore_features: features that need to be ignored
+        :param ignore_features: feature names to ignore, or None to include all
         :return: list of features, feature is dict-like, feature name is set to dict key,
                  feature policy is set to dict value.
                  returen is like [{'ss': 'require'}, {'pdpe1gb', 'require'}]
@@ -77,20 +77,18 @@ class DomCapabilityXML(base.LibvirtXMLBase):
         feature_list = []  # [{feature1: policy}, {feature2: policy}, ...]
         xmltreefile = self.__dict_get__("xml")
         try:
-            for mode_node in xmltreefile.findall("/cpu/mode"):
+            for mode_node in xmltreefile.findall("./cpu/mode"):
                 # Get mode which name attribute is 'host-model'
                 if mode_node.get("name") == cpu_mode_name:
                     for feature in mode_node.findall("feature"):
-                        item = {}
-                        item[feature.get("name")] = feature.get("policy")
-                        if ignore_features and item in ignore_features:
+                        name = feature.get("name")
+                        if ignore_features and name in ignore_features:
                             continue
-                        feature_list.append(item)
+                        feature_list.append({name: feature.get("policy")})
         except AttributeError as elem_attr:
             LOG.warning("Failed to find attribute %s" % elem_attr)
             feature_list = []
-        finally:
-            return feature_list
+        return feature_list
 
     def get_hostmodel_name(self):
         """
@@ -134,7 +132,7 @@ class DomCapabilityXML(base.LibvirtXMLBase):
         """
         xmltreefile = self.__dict_get__("xml")
         try:
-            for mode_node in xmltreefile.findall("/cpu/mode"):
+            for mode_node in xmltreefile.findall("./cpu/mode"):
                 if mode_node.get("name") == "host-model":
                     return mode_node.find("model").text
         except AttributeError as elem_attr:
