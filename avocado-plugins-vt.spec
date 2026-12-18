@@ -107,7 +107,7 @@ Xunit output, among others.
 * Tue Jan 27 2026 Cleber Rosa  <crosa@redhat.com> - 113.0-1
 - New release
 
-* Wed Jan 14 2025 Jan Richter <jarichte@redhat.com> - 109.0-1
+* Tue Jan 14 2025 Jan Richter <jarichte@redhat.com> - 109.0-1
 - New release
 
 * Wed Mar 20 2024 Cleber Rosa <crosa@redhat.com> - 104.0-1
