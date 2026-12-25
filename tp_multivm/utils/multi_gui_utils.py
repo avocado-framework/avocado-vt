@@ -258,7 +258,7 @@ class GUITestGenerator(QtGui.QWidget):
         self.user.dc_backend.capture_screen().save(filepath)
         if self.vm.params["capture_autoopen"] == "yes":
             process.run("%s %s" % (self.vm.params["capture_autoopen_editor"], filepath))
-        filenum = re.match(".*(\d\d\d)\..*", filename).group(1)
+        filenum = re.match(r".*(\d\d\d)\..*", filename).group(1)
         filename = filename.replace(filenum, "%03d" % (int(filenum) + 1))
         self.line_dump.setText(filename)
 
@@ -500,7 +500,9 @@ class SwitchThread(QtCore.QThread):
 
     def run(self):
         """Run the thread."""
-        vmname = str(re.match("^(\w+) :\d+", self.gui.combo_box.currentText()).group(1))
+        vmname = str(
+            re.match(r"^(\w+) :\d+", self.gui.combo_box.currentText()).group(1)
+        )
         self.gui.vm = self.gui.vmnet.nodes[vmname].platform
 
         # refresh the detected states

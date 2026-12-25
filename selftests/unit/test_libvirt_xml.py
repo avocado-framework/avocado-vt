@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import unittest
+import warnings
 
 import six
 from avocado import Test
@@ -28,6 +29,7 @@ from virttest.libvirt_xml import (
     accessors,
     base,
     capability_xml,
+    domcapability_xml,
     network_xml,
     nodedev_xml,
     vm_xml,
@@ -653,6 +655,31 @@ class TestLibvirtXML(LibvirtXMLTestBase):
         self.assertRaises(
             xcepts.LibvirtXMLForbiddenError, lvxml.__delitem__, "guest_capabilities"
         )
+
+    def test_domain_cpu_features(self):
+        xml = """<domainCapabilities><cpu><mode name="host-model">
+            <model>Skylake-Client</model>
+            <feature name="ss" policy="require"/>
+            <feature name="invtsc" policy="disable"/>
+        </mode></cpu></domainCapabilities>"""
+        result = process.CmdResult("virsh domcapabilities", xml, "", 0)
+        self.dummy_virsh.__super_set__("domcapabilities", lambda: result)
+        caps = domcapability_xml.DomCapabilityXML(virsh_instance=self.dummy_virsh)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            self.assertEqual(caps.get_hostmodel_name(), "Skylake-Client")
+            self.assertEqual(
+                caps.get_additional_feature_list("host-model"), [{"ss": "require"}]
+            )
+            self.assertEqual(
+                caps.get_additional_feature_list("host-model", {"ss"}),
+                [{"invtsc": "disable"}],
+            )
+            self.assertEqual(
+                caps.get_additional_feature_list("host-model", None),
+                [{"ss": "require"}, {"invtsc": "disable"}],
+            )
 
 
 class TestVMXML(LibvirtXMLTestBase):

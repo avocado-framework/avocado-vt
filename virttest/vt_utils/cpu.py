@@ -66,14 +66,14 @@ def get_cpu_flags():
     :rtype: list[string]
     :raises: An OSError will be raised if it's NOT available on the platform
     """
-    cpu_flags_re = "(?m)^flags\s+:\s+([\w\s]+)$"
+    cpu_flags_re = r"(?m)^flags\s+:\s+([\w\s]+)$"
     with open("/proc/cpuinfo") as fd:
         cpu_info = fd.read()
     cpu_flags = re.search(cpu_flags_re, cpu_info)
     if not cpu_flags:
         raise OSError("The cpu flags were NOT found!")
     cpu_flags = cpu_flags.groups()[0]
-    return re.split("\s+", cpu_flags.strip())
+    return re.split(r"\s+", cpu_flags.strip())
 
 
 def get_cpu_features():
@@ -84,14 +84,14 @@ def get_cpu_features():
     :rtype: list[string]
     :raises: An OSError will be raised if it's NOT available on the platform
     """
-    cpu_features_re = "(?m)^[fF]eatures\s+:\s+([\w\s]+)$"
+    cpu_features_re = r"(?m)^[fF]eatures\s+:\s+([\w\s]+)$"
     with open("/proc/cpuinfo") as fd:
         cpu_info = fd.read()
     cpu_features = re.search(cpu_features_re, cpu_info)
     if not cpu_features:
         raise OSError("The cpu features were NOT found!")
     cpu_features = cpu_features.groups()[0]
-    return re.split("\s+", cpu_features.strip())
+    return re.split(r"\s+", cpu_features.strip())
 
 
 def get_cpu_vendor_id():
@@ -102,7 +102,7 @@ def get_cpu_vendor_id():
     :rtype: string
     :raises: An OSError will be raised if it's NOT available on the platform
     """
-    vendor_re = "(?m)^vendor_id\s+:\s+(\w+)$"
+    vendor_re = r"(?m)^vendor_id\s+:\s+(\w+)$"
     with open("/proc/cpuinfo") as fd:
         cpu_info = fd.read()
     vendor_id = re.search(vendor_re, cpu_info)
@@ -120,7 +120,7 @@ def get_cpu_family():
     :rtype: string
     :raises: An OSError will be raised if it's NOT available on the platform
     """
-    cpu_family_re = "cpu family\s+:\s+(\w+)"
+    cpu_family_re = r"cpu family\s+:\s+(\w+)"
     with open("/proc/cpuinfo") as fd:
         cpu_info = fd.read()
     cpu_family = re.search(cpu_family_re, cpu_info)
@@ -233,7 +233,7 @@ def get_cpu_stepping():
     :rtype: string
     :raises: An OSError will be raised if it's NOT available on the platform
     """
-    stepping_re = "(?m)^stepping\s+:\s+(\w+)$"
+    stepping_re = r"(?m)^stepping\s+:\s+(\w+)$"
     with open("/proc/cpuinfo") as fd:
         cpu_info = fd.read()
     stepping = re.search(stepping_re, cpu_info)

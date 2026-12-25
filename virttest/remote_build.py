@@ -101,7 +101,7 @@ class Builder(object):
             self.build_dir, build_dir_prefix, make_flags
         )
         self.linesep = def_helper(shell_linesep, "shell_linesep", "\n")
-        self.prompt = def_helper(shell_prompt, "shell_prompt", "^\[.*\][\#\$]\s*)$")
+        self.prompt = def_helper(shell_prompt, "shell_prompt", r"^\[.*\][\#\$]\s*$")
 
         self.session = remote.remote_login(
             self.client,
@@ -170,7 +170,7 @@ class Builder(object):
             :param linesep: Line separation string for the remote system
             """
 
-            cmd = "test \! -d %s || find %s -type f | xargs sha1sum" % (path, path)
+            cmd = r"test \! -d %s || find %s -type f | xargs sha1sum" % (path, path)
             status, output = session.cmd_status_output(cmd)
             if not status == 0:
                 raise BuildError("Unable to get hashes of remote files: '%s'" % output)

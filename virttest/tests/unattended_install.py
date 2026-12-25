@@ -372,7 +372,7 @@ class UnattendedInstallConfig(object):
             if self.re_driver_match is not None:
                 d_str = self.re_driver_match
             else:
-                d_str = "(\S+)\s*hwid"
+                d_str = r"(\S+)\s*hwid"
 
             drivers_in_floppy = []
             if self.driver_in_floppy is not None:
@@ -773,7 +773,7 @@ class UnattendedInstallConfig(object):
         )
         if "%s=" % self.unattended_file_kernel_param_name in self.kernel_params:
             kernel_params = re.sub(
-                "%s=[\w\d:\-\./]+" % (self.unattended_file_kernel_param_name),
+                r"%s=[\w\d:\-\./]+" % (self.unattended_file_kernel_param_name),
                 unattended_param,
                 self.kernel_params,
             )
@@ -854,7 +854,7 @@ class UnattendedInstallConfig(object):
                 # we need to change repo configuration to /dev/sr0
                 if "repo=cdrom" in kernel_params:
                     kernel_params = re.sub(
-                        "repo=cdrom[:\w\d\-/]*", "repo=cdrom:/dev/sr0", kernel_params
+                        r"repo=cdrom[:\w\d\-/]*", "repo=cdrom:/dev/sr0", kernel_params
                     )
 
                 self.kernel_params = None
@@ -883,7 +883,7 @@ class UnattendedInstallConfig(object):
                 # install cdrom in /dev/sr1. When we get ks via http,
                 # we need to change repo configuration to /dev/sr0
                 kernel_params = re.sub(
-                    "repo=cdrom[:\w\d\-/]*", "repo=cdrom:/dev/sr0", kernel_params
+                    r"repo=cdrom[:\w\d\-/]*", "repo=cdrom:/dev/sr0", kernel_params
                 )
 
                 self.kernel_params = kernel_params
@@ -899,9 +899,9 @@ class UnattendedInstallConfig(object):
                     # Reading ks from floppy directly doesn't work in some OS,
                     # options 'ks=hd:/dev/fd0' can reading ks from mounted
                     # floppy, so skip replace it;
-                    if not re.search("fd\d+", kernel_params):
+                    if not re.search(r"fd\d+", kernel_params):
                         kernel_params = re.sub(
-                            "%s=[\w\d\-:\./]+"
+                            r"%s=[\w\d\-:\./]+"
                             % (self.unattended_file_kernel_param_name),
                             ks_param,
                             kernel_params,
@@ -910,7 +910,7 @@ class UnattendedInstallConfig(object):
                     kernel_params = "%s %s" % (kernel_params, ks_param)
 
                 kernel_params = re.sub(
-                    "repo=cdrom[:\w\d\-/]*", "repo=cdrom:/dev/sr0", kernel_params
+                    r"repo=cdrom[:\w\d\-/]*", "repo=cdrom:/dev/sr0", kernel_params
                 )
 
                 self.kernel_params = kernel_params
@@ -961,7 +961,7 @@ class UnattendedInstallConfig(object):
                     kernel_params = self.kernel_params
                     if "autoyast=" in kernel_params:
                         kernel_params = re.sub(
-                            "autoyast=[\w\d\-:\./]+", autoyast_param, kernel_params
+                            r"autoyast=[\w\d\-:\./]+", autoyast_param, kernel_params
                         )
                     else:
                         kernel_params = "%s %s" % (kernel_params, autoyast_param)
@@ -1084,7 +1084,7 @@ class UnattendedInstallConfig(object):
                 if "repo=cdrom" in self.kernel_params:
                     # Red Hat
                     self.kernel_params = re.sub(
-                        "repo=[:\w\d\-/]*",
+                        r"repo=[:\w\d\-/]*",
                         "repo=http://%s:%s"
                         % (self.url_auto_content_ip, self.url_auto_content_port),
                         self.kernel_params,
@@ -1161,7 +1161,7 @@ class UnattendedInstallConfig(object):
             if "repo=cdrom" in self.kernel_params:
                 # Red Hat
                 self.kernel_params = re.sub(
-                    "repo=[:\w\d\-/]*", "repo=%s" % self.url, self.kernel_params
+                    r"repo=[:\w\d\-/]*", "repo=%s" % self.url, self.kernel_params
                 )
             elif "autoyast=" in self.kernel_params:
                 # SUSE

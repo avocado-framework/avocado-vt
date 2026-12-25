@@ -520,7 +520,7 @@ class Target(object):
             not multiple_versions_compare(has_rhv_proxy_ver)
             and "-oo rhv-proxy" in options
         ):
-            rhv_proxy_option = "(-oo rhv-proxy=(\S+))\s*|(-oo rhv-proxy)(?!=)"
+            rhv_proxy_option = r"(-oo rhv-proxy=(\S+))\s*|(-oo rhv-proxy)(?!=)"
             options = re.sub(rhv_proxy_option, "", options)
 
         return options

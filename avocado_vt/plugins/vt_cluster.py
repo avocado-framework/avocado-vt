@@ -186,7 +186,7 @@ class VTCluster(Pre, Post):
                 except Exception as stop_err:
                     stop_error = ClusterCleanupError(stop_err)
 
-                return node, upload_error, stop_error
+            return node, upload_error, stop_error
 
         with ThreadPoolExecutor(max_workers=len(nodes)) as executor:
             future_to_node = {
