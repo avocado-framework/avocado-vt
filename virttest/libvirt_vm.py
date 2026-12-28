@@ -2073,6 +2073,39 @@ class VM(virt_vm.BaseVM):
             password,
         )
 
+    def _undefine_persistent_domain(self, vm_name=None):
+        """
+        Undefine a leftover persistent domain so virt-install can recreate it.
+
+        destroy() stops qemu and leaves the domain defined. virt-install
+        then refuses the disk with "already in use by other guests".
+        A UEFI domain also needs --nvram, or virsh undefine fails with
+        "cannot delete inactive domain with nvram". The image itself is
+        left in place for --import to reuse.
+
+        :param vm_name: Domain to remove. Defaults to this VM's name.
+        :raise VMError: If the persistent domain cannot be undefined.
+        """
+        target = self.name if vm_name is None else vm_name
+        saved_name = self.name
+        self.name = target
+        try:
+            if not self.is_persistent():
+                return
+            undefine_opts = "--managed-save"
+            dump = virsh.dumpxml(
+                target,
+                extra="--inactive",
+                uri=self.connect_uri,
+                ignore_status=True,
+            )
+            if dump.exit_status == 0 and "<nvram" in dump.stdout_text:
+                undefine_opts += " --nvram"
+            if not self.undefine(options=undefine_opts):
+                raise virt_vm.VMError("Failed to undefine persistent VM '%s'" % target)
+        finally:
+            self.name = saved_name
+
     @error_context.context_aware
     def create(
         self,
@@ -2108,9 +2141,18 @@ class VM(virt_vm.BaseVM):
         :raise VMBadPATypeError: If an unsupported PCI assignment type is
                 requested
         :raise VMPAError: If no PCI assignable devices could be assigned
+        :raise VMError: If a persistent domain cannot be undefined before
+                virt-install
         """
         error_context.context("creating '%s'" % self.name)
         self.destroy(free_mac_addresses=False)
+        # destroy() leaves a persistent domain defined, and that domain still
+        # owns the disk. virt-install then fails with path_in_use.
+        self._undefine_persistent_domain()
+        if name is not None and name != self.name:
+            # virt-install uses the requested name. Drop a stale definition
+            # of that name as well as the one destroy() just stopped.
+            self._undefine_persistent_domain(name)
         if name is not None:
             self.name = name
         if params is not None:
