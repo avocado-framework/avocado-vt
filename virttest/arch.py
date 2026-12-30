@@ -95,7 +95,7 @@ def get_kvm_module_list():
     elif ARCH in ("ppc64", "ppc64le"):
         # FIXME: Please correct it if anyone still want to use KVM-PR mode
         return ["kvm", "kvm-hv"]
-    elif ARCH in ("s390", "s390x"):
+    elif ARCH in ("s390", "s390x", "riscv64"):
         return ["kvm"]
     elif ARCH == "aarch64":
         return []

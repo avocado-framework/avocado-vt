@@ -2,7 +2,7 @@ import os
 
 from avocado.utils import path as utils_path
 
-from . import data_dir
+from . import arch, data_dir
 from .cartconf import IS_VARIANTER, Parser
 from .compat import get_opt
 
@@ -63,7 +63,12 @@ def find_default_qemu_paths(options_qemu=None, options_dst_qemu=None):
         try:
             qemu_bin_path = utils_path.find_command("qemu-kvm")
         except utils_path.CmdNotFoundError:
-            qemu_bin_path = utils_path.find_command("kvm")
+            try:
+                qemu_bin_path = utils_path.find_command("kvm")
+            except utils_path.CmdNotFoundError:
+                if arch.ARCH != "riscv64":
+                    raise
+                qemu_bin_path = utils_path.find_command("qemu-system-riscv64")
 
     if options_dst_qemu is not None:
         if not os.path.isfile(options_dst_qemu):
