@@ -1394,9 +1394,7 @@ class VM(virt_vm.BaseVM):
             """Add primary vga device."""
             fallback = params.get("vga_use_legacy_expression") == "yes"
             machine_type = params.get("machine_type", "")
-            pcie = machine_type.startswith("q35") or machine_type.startswith(
-                "arm64-pci"
-            )
+            pcie = machine_type.startswith(("q35", "arm64-pci", "riscv64-pci"))
             parent_bus = self._get_bus(params, "vga", pcie)
             vga_dev_map = {
                 "std": "VGA",
@@ -1409,6 +1407,9 @@ class VM(virt_vm.BaseVM):
             if machine_type.startswith("arm64-pci:"):
                 if vga == "virtio" and not devices.has_device(vga_dev):
                     # Arm doesn't usually supports 'virtio-vga'
+                    vga_dev = "virtio-gpu-pci"
+            elif machine_type.startswith("riscv64-pci:"):
+                if vga == "virtio":
                     vga_dev = "virtio-gpu-pci"
             elif machine_type.startswith("s390-ccw-virtio"):
                 if vga == "virtio":
