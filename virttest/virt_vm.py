@@ -837,23 +837,50 @@ class BaseVM(object):
         if self.params.get("using_linklocal") == "yes" and ip_version == "ipv6":
             return utils_net.ipv6_from_mac_addr(mac)
 
+        return self._get_nic_address(nic, mac, ip_version, session, timeout)
+
+    def _get_nic_address(self, nic, mac, ip_version, session, timeout, fallback=None):
+        """Verify the cached IP, using the fallback only on a cache miss."""
+        return self._lookup_nic_address(
+            nic, mac, ip_version, session, timeout, fallback
+        )[0]
+
+    def _lookup_nic_address(
+        self, nic, mac, ip_version, session, timeout, fallback=None
+    ):
+        """
+        Like :meth:`_get_nic_address`, but also tell where the IP comes from.
+
+        :return: ``(ip_addr, from_fallback)``. ``from_fallback`` is True only
+                 if the cache had no IP when it was read here and the
+                 ``fallback`` address was verified instead.
+        """
         # TODO: Redesign address_cache and declare it in this class
         mac_pattern = "%s_6" if ip_version == "ipv6" else "%s"
-        ip_addr = self.address_cache.get(mac_pattern % mac)
+        cached_ip = self.address_cache.get(mac_pattern % mac)
+        ip_addr = cached_ip or fallback
         if not ip_addr:
             raise VMIPAddressMissingError(mac, ip_version)
 
         devs = set([nic.netdst]) if "netdst" in nic else set()
+        bridge = nic.get("netdst") if nic.nettype == "bridge" else None
         if not utils_net.verify_ip_address_ownership(
-            ip_addr, [mac], devs=devs, session=session, timeout=timeout
+            ip_addr,
+            [mac],
+            devs=devs,
+            session=session,
+            timeout=timeout,
+            bridge=bridge,
+            force_arping=not cached_ip,
         ):
             nic_params = self.params.object_params(nic.nic_name)
             pci_assignable = nic_params.get("pci_assignable") != "no"
 
-            if not (pci_assignable or nic.nettype == "macvtap"):
+            if not cached_ip or not (pci_assignable or nic.nettype == "macvtap"):
                 raise VMAddressVerificationError(mac, ip_addr)
 
-            self.address_cache.drop(mac_pattern % mac)
+            # Only a cached lease gets here (an ARP candidate raised above).
+            self.address_cache.drop(mac_pattern % mac, ip_addr)
 
             # SR-IOV/Macvtap cards may not be in same subnet with the cards
             # used by host by default, so arp checks won't work. Therefore,
@@ -863,8 +890,11 @@ class BaseVM(object):
             msg += " Maybe %s is not in the same subnet " % ip_addr
             msg += "as the host (%s in use)" % nic_backend
             LOG.error(msg)
-
-        return ip_addr
+        elif not cached_ip:
+            lease = self.address_cache.get(mac_pattern % mac)
+            if lease and lease != ip_addr:
+                return self._lookup_nic_address(nic, mac, ip_version, session, timeout)
+        return ip_addr, not cached_ip
 
     def fill_addrs(self, addrs):
         """

@@ -3491,12 +3491,13 @@ class VirtNet(DbNet, ParamsNet):
         return self[nic_index_or_name].ifname
 
 
-def parse_arp(session=None, timeout=60.0, **dargs):
+def parse_arp(session=None, timeout=60.0, device=None, **dargs):
     """
     Read /proc/net/arp, return a mapping of MAC to IP
 
     :param session: ShellSession object of remote host
     :param timeout: Timeout for commands executed
+    :param device: Limit entries to this host interface, if given
     :param dargs: extra options for session/process commands
     :return: dict mapping MAC to IP
     """
@@ -3532,12 +3533,19 @@ def parse_arp(session=None, timeout=60.0, **dargs):
         if flag == "0x0":
             continue
 
-        ret[mac] = ip
+        if not device or parsed_elements[-1] == device:
+            try:
+                pyipaddr.IPv4Address(ip)
+            except pyipaddr.AddressValueError:
+                continue
+            ret[mac] = ip
 
     return ret
 
 
-def verify_ip_address_ownership(ip, macs, timeout=60.0, devs=None, session=None):
+def verify_ip_address_ownership(
+    ip, macs, timeout=60.0, devs=None, session=None, bridge=None, force_arping=False
+):
     """
     Make sure a given IP address belongs to one of the given
     MAC addresses.
@@ -3549,6 +3557,8 @@ def verify_ip_address_ownership(ip, macs, timeout=60.0, devs=None, session=None)
                  then use route table to get a name for possible
                  network interfaces.
     :param session: ShellSession object of remote host
+    :param bridge: Limit IPv4 ARP-table matches to this bridge, if given
+    :param force_arping: Require a matching arping reply for IPv4.
     :return: True if ip is assigned to a MAC address in macs.
     """
 
@@ -3556,20 +3566,24 @@ def verify_ip_address_ownership(ip, macs, timeout=60.0, devs=None, session=None)
         func = process.getoutput
         if session:
             func = session.cmd_output
-        # Compile a regex that matches the given IP address and any of the
-        # given MAC addresses from arping output
-        ip_map = parse_arp(session=session, timeout=timeout, **dargs)
-        for mac in macs:
-            if ip_map.get(mac) == ip:
+        if not force_arping:
+            ip_map = parse_arp(session=session, timeout=timeout, device=bridge, **dargs)
+            if any(ip_map.get(mac) == ip for mac in macs):
                 return True
 
+        # Compile a regex that matches the given IP address and any of the
+        # given MAC addresses from arping output
         mac_regex = "|".join("(%s)" % mac for mac in macs)
         regex = re.compile(r"\b%s\b.*\b(%s)\b" % (ip, mac_regex), re.I)
         arping_bin = utils_path.find_command("arping")
         if session:
             arping_bin = func("which arping", timeout=timeout, **dargs).strip()
         cmd = "%s --help" % arping_bin
-        if "-C count" in func(cmd, timeout=timeout, **dargs):
+        help_text = func(cmd, timeout=timeout, **dargs)
+        if force_arping:
+            dargs["timeout"] = timeout
+            timeout = max(1, timeout)  # arping's -w takes whole seconds
+        if "-C count" in help_text:
             regex = re.compile(r"\b%s\b.*\b(%s)" % (mac_regex, ip), re.I)
             arping_cmd = "%s -C1 -c3 -w%d -I %s %s" % (
                 arping_bin,
@@ -3581,7 +3595,9 @@ def verify_ip_address_ownership(ip, macs, timeout=60.0, devs=None, session=None)
             arping_cmd = "%s -f -c3 -w%d -I %s %s" % (arping_bin, int(timeout), dev, ip)
         try:
             o = func(arping_cmd, **dargs)
-        except (process.CmdError, aexpect.ShellError):
+        except (process.CmdError, aexpect.ShellError) as err:
+            if force_arping and isinstance(err, aexpect.ShellTimeoutError):
+                raise
             return False
         return bool(regex.search(o))
 
@@ -3625,6 +3641,10 @@ def verify_ip_address_ownership(ip, macs, timeout=60.0, devs=None, session=None)
     # TODO: use same verification function for both ipv4 and ipv6
     verify_func = __verify_neigh if ip_ver == 6 else __arping
     for dev in devs:
+        if force_arping and ip_ver == 4:
+            # Let the next lookup recheck DHCP and ARP.
+            limit = timeout if session else min(timeout, 1)
+            return __arping(ip, macs, dev, limit, session=session, **dargs)
         # VM might take some time to respond after migration
         return bool(
             utils_misc.wait_for(
