@@ -13,7 +13,7 @@ __all__ = ["IS_VARIANTER", "Parser", "ParserError"]
 
 #: Both bounds are inclusive. Set either to None to disable it.
 _MIN_VERSION = "1.0.0"
-_MAX_VERSION = None
+_MAX_VERSION = "1.0.0"
 
 
 def _check_version():
