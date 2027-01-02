@@ -1795,6 +1795,61 @@ class DevContainer(object):
             )
             return devices
 
+        def machine_riscv64_pci(machine_params):
+            """
+            Support for PCIe-based RISC-V virt machines.
+            """
+            devices = []
+
+            bus = (
+                qdevices.QPCIEBus(
+                    "pcie.0", "PCIE", root_port_type, "pci.0", pcie_root_port_params
+                ),
+                qdevices.QStrictCustomBus(
+                    None, [["chassis"], [256]], "_PCI_CHASSIS", first_port=[1]
+                ),
+                qdevices.QStrictCustomBus(
+                    None, [["chassis_nr"], [256]], "_PCI_CHASSIS_NR", first_port=[1]
+                ),
+            )
+
+            devices.append(
+                qdevices.QMachine(
+                    params=machine_params, child_bus=bus, aobject="pci.0"
+                )
+            )
+
+            devices.append(
+                qdevices.QStringDevice(
+                    "gpex-root",
+                    {"addr": 0, "driver": "gpex-root"},
+                    parent_bus={"aobject": "pci.0"},
+                )
+            )
+
+            # Add a default PCIe root port.
+            port_name = "%s-0" % root_port_type
+            port_params = {
+                "type": root_port_type,
+                "reserved_slots": "0x0",
+            }
+            root_port = self.pcic_by_params(port_name, port_params)
+            if root_port_type == "pcie-root-port":
+                root_port.set_param("multifunction", "on")
+            devices.append(root_port)
+
+            # Add a PCI bridge for legacy PCI devices.
+            bridge_name = "%s-0" % pci_bridge_type
+            bridge_parent_bus = {"aobject": root_port.get_qid()}
+            bridge_params = {"type": pci_bridge_type}
+            pci_bridge = self.pcic_by_params(
+                bridge_name, bridge_params, bridge_parent_bus
+            )
+            pci_bridge.set_param("addr", "0x0")
+            devices.append(pci_bridge)
+
+            return devices
+
         def machine_other(machine_params):
             """
             isapc or unknown machine type. This type doesn't add any default
@@ -1863,6 +1918,8 @@ class DevContainer(object):
             devices = machine_arm64_mmio(machine_params)
         elif avocado_machine == "riscv64-mmio":
             devices = machine_riscv64_mmio(machine_params)
+        elif avocado_machine == "riscv64-pci":
+            devices = machine_riscv64_pci(machine_params)
         else:
             LOG.warning(
                 "Machine type '%s' is not supported "
